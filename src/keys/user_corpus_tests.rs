@@ -1,9 +1,10 @@
-//! A v0.4.3 keys.toml corpus checks user binding compatibility in every preset.
+//! A v0.4.3 keys.toml corpus checks user binding compatibility in every v0.4.3 preset.
 use super::*;
-use crate::keys::{
-    Input, ALT, CONTROL, MODIFIER_MASK, PRESETS, PRESET_KEYS, SHARED_KEYS, SHIFT, SUPER,
-};
+use crate::keys::{Input, ALT, CONTROL, MODIFIER_MASK, PRESET_KEYS, SHARED_KEYS, SHIFT, SUPER};
 use crate::ui_logic_settings_pages::pages::{user_key_refusals, user_key_rows, UserKeyFacts};
+
+// Preserve the original sweep inputs and line numbers when later presets add chords.
+const V043_PRESETS: [&str; 4] = ["default", "vim", "mac", "windows"];
 
 const CHECKSUMS: &str = "example.checksums:sha256";
 // Based on the v0.4.3 reader (971695d0), with the intentional Mac Properties chord move (B84).
@@ -34,6 +35,9 @@ fn sweep() -> Vec<(String, String)> {
     let mut blocks = Vec::new();
     for row in PRESET_KEYS.iter().chain(SHARED_KEYS) {
         if row.action.is_empty() || row.frontend == "tui" {
+            continue;
+        }
+        if row.preset != "all" && !V043_PRESETS.contains(&row.preset) {
             continue;
         }
         // Keep generating the original v0.4.3 bytes and line numbers after new shorthand tables land.
@@ -119,7 +123,7 @@ fn digest(name: &str, text: &str) -> String {
     for problem in &keys.problems {
         let _ = writeln!(out, "problem {} {}", problem.line, problem.detail);
     }
-    for preset in PRESETS {
+    for preset in V043_PRESETS {
         let _ = writeln!(out, "-- {preset}");
         let verdicts = keys.verdicts(preset, &plugin, &projection);
         for (binding, verdict) in keys.bindings.iter().zip(&verdicts) {

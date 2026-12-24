@@ -228,7 +228,46 @@ fn commander_prefills_the_other_folder_and_waits_for_confirmation() {
                 Some(crate::g2::file_ops::model::Dialog::CopyTo {menu, moving, path, busy: false, ..})
                 if *menu == id && *moving == (action == "moveTo") && path == expected));
         });
+        assert!(requests().is_none(), "the card must wait for confirmation");
+        if view == View::Dual {
+            VisualTestContext::from_window(handle.into(), &cx).simulate_keystrokes("enter");
+            assert_eq!(
+                requests().unwrap(),
+                format!(
+                    r#"{{"c":"menuaction","op":"validate","id":{id},"action":"{action}","dest":"{expected}"}}"#
+                )
+            );
+            assert!(requests().is_none());
+        }
         VisualTestContext::from_window(handle.into(), &cx).simulate_keystrokes("escape");
-        assert_eq!(menu_request(&mut requests, "close"), id);
+        assert_eq!(
+            requests().unwrap(),
+            format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#)
+        );
+        assert!(requests().is_none());
+    }
+}
+
+#[test]
+fn commander_folder_and_trash_keys_use_the_focused_pane() {
+    for (key, command) in [("f7", "mkdir"), ("f8", "trash")] {
+        let mut cx = crate::list::bench::real_cx();
+        let handle = open(&mut cx);
+        let (backend, mut requests) = Backend::test_lines();
+        edit(&mut cx, handle, |shell, _, _| {
+            settle(shell);
+            shell.launch.settings.data = flea::uistate::from_file(r#"{"keys":"commander"}"#);
+            shell.focus_side = 1;
+            shell.panes[1].as_mut().unwrap().backend = Some(backend);
+        });
+        VisualTestContext::from_window(handle.into(), &cx).simulate_keystrokes(key);
+        let request = requests().expect("request on the right backend");
+        let doc = flea::jsondoc::parse(&request).unwrap();
+        assert_eq!(doc.get("c").and_then(Json::as_str), Some(command));
+        if key == "f7" {
+            assert_eq!(doc.get("path").and_then(Json::as_str), Some("/right"));
+        } else {
+            assert_eq!(flea::json::field_usize(&request, "listing"), Some(3));
+        }
     }
 }

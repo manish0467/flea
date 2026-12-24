@@ -44,10 +44,11 @@ fn rows_bound_only_by_a_ctrl_chord_keep_no_hint() {
         "openTab",
         "properties",
         "selectAll",
-        "newFolder",
         "openTerminal",
     ];
     for preset in PRESETS {
+        let folder_hint = if preset == "commander" { "f7" } else { "" };
+        assert_eq!(hint_for(preset, "newFolder"), folder_hint, "{preset}");
         for action in chord_only {
             assert_eq!(hint_for(preset, action), "", "{preset} {action}");
         }
