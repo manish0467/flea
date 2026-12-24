@@ -755,6 +755,12 @@ impl Model {
             "model3d" => super::model3d::receive(self, &value),
             "officepdf" => super::office::receive(self, &value, wire)?,
             "filtered" => super::filter::receive(self, &value, wire)?,
+            "jumped" => {
+                if let Some(editor) = &self.editor && editor.kind == "path" {
+                    self.completer.suggestions.receive(&value);
+                    self.completer.filter(&editor.value);
+                }
+            }
             "listed" => {
                 wire.listing = value.get("listing").map(|_| count(&value, "listing"));
                 if let Some(path) = self.pending.take() {

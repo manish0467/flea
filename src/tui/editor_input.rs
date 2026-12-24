@@ -19,7 +19,13 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             text: &key.text,
             modifiers: keys::CONTROL | keys::SHIFT,
         };
-        if keys::lookup(&m.preset, keys::Context::Listing, keys::Frontend::Tui, input).action()
+        if keys::lookup(
+            &m.preset,
+            keys::Context::Listing,
+            keys::Frontend::Tui,
+            input,
+        )
+        .action()
             == "copyPath"
         {
             m.editor = Some(editor);
@@ -35,10 +41,11 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             m.apply_filter(String::new(), w)?;
         }
         if kind == "search"
-            && let Some(active) = &m.find.active {
-                m.find.mode = active.contents;
-                m.find.session.scope = active.scope;
-            }
+            && let Some(active) = &m.find.active
+        {
+            m.find.mode = active.contents;
+            m.find.session.scope = active.scope;
+        }
         return Ok(());
     }
     // Down or Shift+Return on a typing Find or Filter line commits it without acting on a row, so its results can be read first.
@@ -51,6 +58,18 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
     if matches!(key.name.as_str(), "Return" | "Enter") && !key.mods.is_empty() && !browse {
         m.editor = Some(editor);
         return Ok(());
+    }
+    if kind == "path" && key.mods.is_empty() {
+        if matches!(key.name.as_str(), "Up" | "Down") {
+            m.completer.suggestions.step(key.name == "Down");
+            m.editor = Some(editor);
+            return Ok(());
+        }
+        if matches!(key.name.as_str(), "Return" | "Enter")
+            && let Some(path) = m.completer.suggestions.choice()
+        {
+            editor.replace(path.to_owned());
+        }
     }
     if key.name == "Return" || key.name == "Enter" || browse {
         if !editor.valid_localized(&m.i18n) {
@@ -122,7 +141,9 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             enter_once::arm(m, kind, w)
         };
     } else if key.name == "Tab" && kind == "path" {
-        if !m.completion.is_empty() {
+        if let Some(path) = m.completer.suggestions.choice() {
+            editor.replace(path.to_owned());
+        } else if !m.completion.is_empty() {
             editor.replace(m.completion.clone());
         }
     } else if key.name == "G" && key.mods == "ctrl" && kind == "search" {
@@ -176,8 +197,7 @@ mod tests {
             press(&mut model, Key::character('f', ""), &map, &mut wire);
             if mode == "filter" {
                 drain(&mut wire);
-                let answer =
-                    r#"{"t":"filtered","id":1,"query":"f","n":2,"rows":[1],"listing":1}"#;
+                let answer = r#"{"t":"filtered","id":1,"query":"f","n":2,"rows":[1],"listing":1}"#;
                 model
                     .receive(crate::jsondoc::parse(answer).unwrap(), &mut wire)
                     .unwrap();

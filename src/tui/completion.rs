@@ -6,11 +6,14 @@ use std::sync::{
     Arc,
 };
 
+use super::suggestions::{Suggestions, LIMIT};
+
 pub struct Completion {
+    pub suggestions: Suggestions,
     places: Vec<(String, String)>,
     home: PathBuf,
     pending: Option<(String, PathBuf)>,
-    running: Option<(Arc<AtomicBool>, Receiver<String>)>,
+    running: Option<(Arc<AtomicBool>, Receiver<Vec<String>>)>,
 }
 impl Completion {
     pub fn new(settings: &Json) -> Self {
@@ -18,6 +21,7 @@ impl Completion {
         Self {
             places: places(settings, &home),
             home,
+            suggestions: Suggestions::default(),
             pending: None,
             running: None,
         }
@@ -25,11 +29,16 @@ impl Completion {
     pub fn running(&self) -> bool {
         self.running.is_some()
     }
+    pub fn filter(&mut self, value: &str) {
+        self.suggestions.filter(value, &self.places);
+    }
     pub fn request(&mut self, value: &str, current: &Path) -> String {
         if let Some((cancel, _)) = &self.running {
             cancel.store(true, Ordering::Relaxed);
         }
         self.pending = None;
+        self.suggestions.reset();
+        self.filter(value);
         if value.is_empty() {
             return String::new();
         }
@@ -67,12 +76,17 @@ impl Completion {
         let value = match receiver.try_recv() {
             Ok(value) => value,
             Err(mpsc::TryRecvError::Empty) => return None,
-            Err(mpsc::TryRecvError::Disconnected) => String::new(),
+            Err(mpsc::TryRecvError::Disconnected) => Vec::new(),
         };
         let accepted = !cancel.load(Ordering::Relaxed);
         self.running = None;
         self.start();
-        accepted.then_some(value)
+        if !accepted {
+            return None;
+        }
+        let first = value.first().cloned().unwrap_or_default();
+        self.suggestions.directories(value);
+        Some(first)
     }
 }
 impl Drop for Completion {
@@ -87,6 +101,11 @@ impl Drop for Completion {
 pub fn land(model: &mut super::model::Model) {
     if let Some(completion) = model.completer.poll() {
         model.completion = completion;
+        if let Some(editor) = &model.editor
+            && editor.kind == "path"
+        {
+            model.completer.filter(&editor.value);
+        }
     }
 }
 pub fn expand(value: &str, home: &Path, current: &Path) -> PathBuf {
@@ -175,9 +194,9 @@ fn place(value: &str, places: &[(String, String)]) -> Option<String> {
     }
     None
 }
-fn directory(value: &str, current: &Path, home: &Path, cancel: &AtomicBool) -> String {
+fn directory(value: &str, current: &Path, home: &Path, cancel: &AtomicBool) -> Vec<String> {
     if cancel.load(Ordering::Relaxed) {
-        return String::new();
+        return Vec::new();
     }
     let expanded = expand(value, home, current);
     let (parent, prefix) = if value.ends_with('/') {
@@ -189,28 +208,31 @@ fn directory(value: &str, current: &Path, home: &Path, cancel: &AtomicBool) -> S
         )
     };
     let Ok(entries) = std::fs::read_dir(parent) else {
-        return String::new();
+        return Vec::new();
     };
-    let mut first: Option<String> = None;
+    let mut names = Vec::new();
     for entry in entries {
         if cancel.load(Ordering::Relaxed) {
-            return String::new();
+            return Vec::new();
         }
         let Ok(entry) = entry else { continue };
         let Ok(name) = entry.file_name().into_string() else {
             continue;
         };
         if name.starts_with(prefix)
-            && first.as_ref().is_none_or(|held| name < *held)
+            && (names.len() < LIMIT || name < names[LIMIT - 1])
             && entry.file_type().is_ok_and(|t| t.is_dir())
         {
-            first = Some(name);
+            let index = names.partition_point(|held| *held < name);
+            names.insert(index, name);
+            names.truncate(LIMIT);
         }
     }
-    let Some(name) = first else {
-        return String::new();
-    };
-    format!("{}{}/", &value[..value.len() - prefix.len()], name)
+    let base = &value[..value.len() - prefix.len()];
+    names
+        .into_iter()
+        .map(|name| format!("{base}{name}/"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -249,13 +271,13 @@ mod tests {
         let cancel = AtomicBool::new(false);
         assert_eq!(
             directory("Do", root.path(), root.path(), &cancel),
-            "Documents/"
+            ["Documents/", "Downloads/"]
         );
         assert_eq!(
             directory("Dow", root.path(), root.path(), &cancel),
-            "Downloads/"
+            ["Downloads/"]
         );
-        assert_eq!(directory("missing/", root.path(), root.path(), &cancel), "");
+        assert!(directory("missing/", root.path(), root.path(), &cancel).is_empty());
         assert_eq!(
             expand("~/Documents", root.path(), Path::new("/")),
             root.join("Documents")
@@ -265,7 +287,7 @@ mod tests {
             Some("/data/work".into())
         );
         cancel.store(true, Ordering::Relaxed);
-        assert_eq!(directory("Do", root.path(), root.path(), &cancel), "");
+        assert!(directory("Do", root.path(), root.path(), &cancel).is_empty());
     }
     #[test]
     fn a_replaced_completion_cannot_land_on_the_new_query() {
@@ -274,6 +296,7 @@ mod tests {
         let mut completion = Completion {
             places: vec![("Home".into(), "/home/test".into())],
             home: "/home/test".into(),
+            suggestions: Suggestions::default(),
             pending: None,
             running: Some((cancel.clone(), receiver)),
         };
@@ -282,7 +305,7 @@ mod tests {
             "/home/test"
         );
         assert!(cancel.load(Ordering::Relaxed));
-        tx.send("old-directory/".into()).unwrap();
+        tx.send(vec!["old-directory/".into()]).unwrap();
         assert!(completion.poll().is_none());
         assert!(completion.running.is_none());
     }

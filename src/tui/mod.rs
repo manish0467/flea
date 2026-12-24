@@ -13,6 +13,7 @@ mod combine_process_tests;
 #[cfg(test)]
 mod combine_tests;
 mod completion;
+mod suggestions;
 mod config_watch;
 mod contents;
 #[cfg(test)]

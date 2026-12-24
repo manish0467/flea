@@ -142,6 +142,7 @@ pub(super) fn render_rows(
     let _ = write!(rows[lines - 2], "\x1b[{};1H{base}{}", lines - 1, layout::rule_for(m, columns, true, base_theme));
     let (status, caret) = super::prompts::status(m, base_theme, columns.saturating_sub(2), elapsed);
     let _ = write!(rows[lines - 1], "\x1b[{lines};1H{base} {status}{base} ");
+    super::suggestions::draw(m, base_theme, columns, lines, overlay);
     if m.properties.is_some() { cards::draw_properties(overlay, m, lit); }
     else if m.sheet { key_sheet::draw(overlay, m, lit, map); }
     if m.menu { menu_layout::draw(overlay, m, lit, map); }
