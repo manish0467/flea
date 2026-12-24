@@ -154,7 +154,13 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
             m.find.session.scope = scope;
         }
     } else {
+        let previous_path = (kind == "path").then(|| editor.value.clone());
         editor.update(key);
+        // Caret motion must not discard the highlighted folder or restart the scan.
+        if previous_path.as_ref() == Some(&editor.value) {
+            m.editor = Some(editor);
+            return Ok(());
+        }
     }
     if kind == "filter" {
         m.apply_filter(editor.value.clone(), w)?;

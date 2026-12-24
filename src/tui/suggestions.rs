@@ -170,6 +170,42 @@ mod tests {
     }
 
     #[test]
+    fn caret_motion_keeps_the_highlight_for_tab_and_escape_cancels() {
+        use crate::tui::{
+            action_key_tests::{drain, listing},
+            actions,
+            input::Key,
+            keymap::Map,
+            wire,
+        };
+        let (mut wire, reader) = wire::echo_wire();
+        let mut model = listing(&mut wire, "default");
+        let map = Map::load();
+        actions::act(&mut model, "pathBar", &mut wire).unwrap();
+        let sent = drain(&mut wire);
+        let reply = Json::Obj(vec![
+            ("t".into(), word("jumped")),
+            ("id".into(), number(count(&sent[0], "id"))),
+            (
+                "zoxide".into(),
+                Json::Arr(vec![word("/work/one"), word("/work/two")]),
+            ),
+        ]);
+        model.receive(reply, &mut wire).unwrap();
+        actions::key(&mut model, &Key::character('w', ""), &map, &mut wire).unwrap();
+        for name in ["Up", "Left", "Tab"] {
+            actions::key(&mut model, &Key::named(name, ""), &map, &mut wire).unwrap();
+        }
+        assert_eq!(model.editor.as_ref().unwrap().value, "/work/two");
+        assert!(model.completer.suggestions.choice().is_none());
+        actions::key(&mut model, &Key::named("Escape", ""), &map, &mut wire).unwrap();
+        assert!(model.editor.is_none());
+        assert!(model.pending.is_none());
+        assert!(drain(&mut wire).is_empty());
+        wire::finish(wire, reader);
+    }
+
+    #[test]
     fn jump_matches_are_ranked_deduplicated_and_scoped_to_the_open_prompt() {
         let mut list = Suggestions {
             id: 2,
