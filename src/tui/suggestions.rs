@@ -109,7 +109,7 @@ impl Suggestions {
 }
 
 pub fn draw(m: &Model, theme: &Theme, columns: usize, lines: usize, overlay: &mut String) {
-    if !m.editor.as_ref().is_some_and(|e| e.kind == "path") || columns < 5 {
+    if m.editor.as_ref().is_none_or(|e| e.kind != "path") || columns < 5 {
         return;
     }
     let list = &m.completer.suggestions;
@@ -135,6 +135,40 @@ pub fn draw(m: &Model, theme: &Theme, columns: usize, lines: usize, overlay: &mu
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn jump_is_requested_once_and_the_selected_folder_opens_on_enter() {
+        use crate::tui::{
+            action_key_tests::{drain, listing},
+            actions, editor_input,
+            input::Key,
+            wire,
+        };
+        let (mut wire, reader) = wire::echo_wire();
+        let mut model = listing(&mut wire, "default");
+        actions::act(&mut model, "pathBar", &mut wire).unwrap();
+        let sent = drain(&mut wire);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(wire::text(&sent[0], "c"), "jump");
+        let reply = Json::Obj(vec![
+            ("t".into(), word("jumped")),
+            ("id".into(), number(count(&sent[0], "id"))),
+            (
+                "zoxide".into(),
+                Json::Arr(vec![word("/work/alpha"), word("/work/beta")]),
+            ),
+        ]);
+        model.receive(reply, &mut wire).unwrap();
+        editor_input::edit(&mut model, &Key::character('b', ""), &mut wire).unwrap();
+        editor_input::edit(&mut model, &Key::named("Down", ""), &mut wire).unwrap();
+        let mut overlay = String::new();
+        draw(&model, &Theme::from_text(""), 40, 10, &mut overlay);
+        assert!(overlay.contains("> /work/beta"));
+        assert!(drain(&mut wire).is_empty());
+        editor_input::edit(&mut model, &Key::named("Return", ""), &mut wire).unwrap();
+        assert_eq!(model.pending.as_deref(), Some(Path::new("/work/beta")));
+        wire::finish(wire, reader);
+    }
+
     #[test]
     fn jump_matches_are_ranked_deduplicated_and_scoped_to_the_open_prompt() {
         let mut list = Suggestions {
