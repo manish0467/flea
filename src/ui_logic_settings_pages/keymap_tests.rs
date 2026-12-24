@@ -117,7 +117,15 @@ fn brackets_turn_sheets_in_the_quick_look_contexts() {
 #[test]
 fn reload_focus_delete_and_close_keys() {
     for preset in PRESETS {
-        key(preset, "F5", "", NONE, "reload");
+        if preset == "commander" {
+            key(preset, "F5", "", NONE, "copyToOther");
+            key(preset, "F6", "", NONE, "moveToOther");
+            key(preset, "F7", "", NONE, "newFolder");
+            key(preset, "F8", "", NONE, "trash");
+            key_in(preset, "F5", "", NONE, "reload", Context::Listing, Frontend::Tui);
+        } else {
+            key(preset, "F5", "", NONE, "reload");
+        }
         key(preset, "R", "", CTRL, "reload");
         key(preset, "Tab", "", CTRL, "focusPreview");
         key(preset, "Tab", "", NONE, "focusNext");

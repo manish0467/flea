@@ -46,6 +46,22 @@ fn folder_text(path: &str) -> String {
 fn key(shell: &mut Shell, action: &str, window: &mut Window, cx: &mut Context<Shell>) -> bool {
     let side = shell.focus_side;
     match action {
+        "copyToOther" | "moveToOther" => {
+            let destination = if shell.view == crate::window::startup::View::Dual {
+                shell.panes[1 - side]
+                    .as_ref()
+                    .filter(|host| !host.recent.on && host.path.starts_with('/'))
+                    .map(|host| host.path.clone())
+            } else {
+                None
+            };
+            let menu_action = if action == "copyToOther" {
+                "copyTo"
+            } else {
+                "moveTo"
+            };
+            shell.choose_menu_action(menu_action, destination, window, cx);
+        }
         "copyPath" => shell.clipboard_copy_path(window, cx),
         // Pane.qml copyDirPath: the folder the pane shows, shell quoted, as text.
         "copydirpath" => {

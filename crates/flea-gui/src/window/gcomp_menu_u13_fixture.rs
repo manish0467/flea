@@ -186,3 +186,49 @@ fn u13_join_real_u06_copy_move_choice_keeps_enqueue_origin_and_claims_once() {
         );
     }
 }
+
+#[test]
+fn commander_prefills_the_other_folder_and_waits_for_confirmation() {
+    for (key, action, view, expected) in [
+        ("f5", "copyTo", View::Dual, "/right"),
+        ("f6", "moveTo", View::Dual, "/right"),
+        ("f5", "copyTo", View::List, "/files"),
+    ] {
+        let mut cx = crate::list::bench::real_cx();
+        let handle = open(&mut cx);
+        let (backend, mut requests) = Backend::test_lines();
+        edit(&mut cx, handle, |shell, _, _| {
+            settle(shell);
+            shell.launch.settings.data = flea::uistate::from_file(r#"{"keys":"commander"}"#);
+            shell.view = view;
+            shell.panes[0].as_mut().unwrap().backend = Some(backend);
+        });
+        frame(&mut cx, handle);
+        VisualTestContext::from_window(handle.into(), &cx).simulate_keystrokes(key);
+        let id = menu_request(&mut requests, "snapshot");
+        receive(
+            &mut cx,
+            handle,
+            &format!(r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[32768]}}"#),
+        );
+        assert_eq!(menu_request(&mut requests, "validate"), id);
+        receive(
+            &mut cx,
+            handle,
+            &format!(
+                r#"{{"t":"menuaction","id":{id},"op":"validate","ok":true,"action":"{action}","paths":["/files/file-0.txt"]}}"#
+            ),
+        );
+        frame(&mut cx, handle);
+        let overlay = edit(&mut cx, handle, |shell, _, _| {
+            shell.operation_view(0).unwrap()
+        });
+        overlay.read_with(&cx, |overlay, _| {
+            assert!(matches!(&overlay.model.dialog,
+                Some(crate::g2::file_ops::model::Dialog::CopyTo {menu, moving, path, busy: false, ..})
+                if *menu == id && *moving == (action == "moveTo") && path == expected));
+        });
+        VisualTestContext::from_window(handle.into(), &cx).simulate_keystrokes("escape");
+        assert_eq!(menu_request(&mut requests, "close"), id);
+    }
+}

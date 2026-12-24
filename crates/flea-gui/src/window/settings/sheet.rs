@@ -125,15 +125,7 @@ impl Shell {
         match decision {
             Decision::Action { action } => self.settings_host_action(&action, window, cx),
             Decision::Menu { menu_action } | Decision::Confirm { menu_action } => {
-                self.menu_keyboard_open(window, cx);
-                if self.menu.captured.is_some() {
-                    self.menu.from_sheet = true;
-                    self.menu.presentation.cancel();
-                    self.menu.menu.borrow_mut().close();
-                    let (action, leaf) = menu_action.split_once(':').unwrap_or((&menu_action, ""));
-                    self.menu.pending = Some((action.into(), leaf.into()));
-                    self.activate_menu(window, cx);
-                }
+                self.choose_menu_action(&menu_action, None, window, cx);
             }
             decision @ Decision::Place { .. } => {
                 let sources = self.sheet_sources(cx);
@@ -149,6 +141,27 @@ impl Shell {
             }
             Decision::Recent { path } => self.open_file(self.focus_side, path, window, cx),
             Decision::Disabled | Decision::Nothing => {}
+        }
+    }
+
+    // Keyboard shortcuts and the sheet use the same validated selection as a menu click.
+    pub(in crate::window) fn choose_menu_action(
+        &mut self,
+        menu_action: &str,
+        destination: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu_keyboard_open(window, cx);
+        if let Some(capture) = &self.menu.captured {
+            self.operations.transfer_destination =
+                destination.map(|path| (capture.side, capture.id, path));
+            self.menu.from_sheet = true;
+            self.menu.presentation.cancel();
+            self.menu.menu.borrow_mut().close();
+            let (action, leaf) = menu_action.split_once(':').unwrap_or((menu_action, ""));
+            self.menu.pending = Some((action.into(), leaf.into()));
+            self.activate_menu(window, cx);
         }
     }
 }

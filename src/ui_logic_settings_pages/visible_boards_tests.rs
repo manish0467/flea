@@ -125,6 +125,7 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Vim",
             "Mac",
             "Windows",
+            "Commander",
             "Keys change, actions do not.",
             "This Preset",
             "arrows",

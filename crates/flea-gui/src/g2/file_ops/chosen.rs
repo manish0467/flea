@@ -77,13 +77,19 @@ impl Shell {
                 if !chosen.claim() {
                     return;
                 }
+                let destination = shell
+                    .operations
+                    .transfer_destination
+                    .take()
+                    .filter(|(source, id, _)| *source == side && *id == chosen.captured.id)
+                    .map(|(_, _, path)| path);
                 shell.operations.origins[side] = Some(chosen.clone());
                 view.update(cx, |overlay, cx| {
                     overlay.model.held_listing = chosen.captured.listing as u64;
                     overlay.copy_to(
                         chosen.captured.id,
                         chosen.action == "moveTo",
-                        &chosen.captured.path,
+                        destination.as_deref().unwrap_or(&chosen.captured.path),
                         cx,
                     );
                 });

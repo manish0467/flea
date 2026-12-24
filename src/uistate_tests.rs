@@ -73,7 +73,7 @@ fn a_stored_preset_this_build_cannot_honour_reads_back_as_default() {
         from_file("{}").get("keys").and_then(Json::as_str),
         Some("default")
     );
-    for stored in ["default", "vim", "mac", "windows"] {
+    for stored in ["default", "vim", "mac", "windows", "commander"] {
         let kept = from_file(&format!(r#"{{"keys":"{}"}}"#, stored));
         assert_eq!(
             kept.get("keys").and_then(Json::as_str),

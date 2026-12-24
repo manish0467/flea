@@ -233,11 +233,12 @@ pub fn key_preview(preset: &str) -> Vec<KeyItem> {
     items
 }
 
-const PRESET_LABELS: [&str; 4] = [
+const PRESET_LABELS: [&str; 5] = [
     "settings.choice.preset_default",
     "settings.choice.preset_vim",
     "settings.choice.preset_mac",
     "settings.choice.preset_windows",
+    "settings.choice.preset_commander",
 ];
 
 pub fn key_rows(state: &State<'_>) -> Vec<Row> {

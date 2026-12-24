@@ -35,6 +35,8 @@ pub(crate) struct Sessions {
     // The sticky line each side last published, so a frame with nothing new publishes nothing.
     pub(crate) sticky: [String; 2],
     pub(crate) origins: [Option<crate::g2::context_menus::join::Chosen>; 2],
+    // Source side and snapshot id bind the proposed destination to one keyboard choice.
+    pub(crate) transfer_destination: Option<(usize, u64, String)>,
     chosen_subscription: Option<Subscription>,
     status_subscription: Option<Subscription>,
     pub(crate) archive: crate::g2::archive_flash::host::Archive,

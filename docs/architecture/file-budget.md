@@ -1,3 +1,5 @@
+The Commander preset adds twelve generated bindings to `ui/js/Keymap.js`, raising its measured ceiling from 420 to 432 lines. Eight keep Default’s view, window, history and redo shortcuts and four bind F5 through F8. The global limits are unchanged.
+
 The GUI Swap panes binding adds one generated row to `ui/js/Keymap.js`, moving its ceiling from 418 to 419 lines.
 
 The shared Quick Look backdrop binding adds one generated row to `ui/js/Keymap.js`, moving its ceiling from 417 to 418 lines.
